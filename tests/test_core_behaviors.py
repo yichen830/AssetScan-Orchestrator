@@ -94,6 +94,27 @@ class CoreBehaviorTests(unittest.TestCase):
             self.assertIn("模块：unit", audit)
             self.assertIn("[DRY-RUN]", audit)
 
+    def test_runner_writes_command_output_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            runner = CommandRunner(
+                output_dir=base / "output",
+                log_dir=base / "logs",
+                timeout=5,
+                dry_run=False,
+                verbose=False,
+            )
+
+            result = runner.run("unit", ["python3", "-c", "import sys; print('hello'); print('warn', file=sys.stderr)"])
+
+            self.assertEqual(result.returncode, 0)
+            self.assertTrue(Path(result.stdout_file).exists())
+            self.assertTrue(Path(result.stderr_file).exists())
+            self.assertEqual(Path(result.stdout_file).read_text(encoding="utf-8").strip(), "hello")
+            self.assertEqual(Path(result.stderr_file).read_text(encoding="utf-8").strip(), "warn")
+            self.assertEqual(result.stdout, "hello\n")
+            self.assertEqual(result.stderr, "warn\n")
+
     def test_text_report_shows_no_risks_message_when_empty(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)

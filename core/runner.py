@@ -1,3 +1,4 @@
+import re
 import shlex
 import subprocess
 import time
@@ -17,6 +18,8 @@ class CommandResult:
     returncode: int
     stdout: str
     stderr: str
+    stdout_file: str
+    stderr_file: str
     start_time: str
     end_time: str
     duration: float
@@ -32,6 +35,7 @@ class CommandRunner:
         self.verbose = verbose
         self.logger = setup_logger(self.log_dir)
         self.audit_file = self.output_dir / "commands_audit.txt"
+        self.command_output_dir = ensure_dir(self.output_dir / "command_outputs")
         self.results: List[CommandResult] = []
 
     def _format_command(self, cmd: List[str]) -> str:
@@ -39,15 +43,24 @@ class CommandRunner:
 
     def _write_audit(self, result: CommandResult) -> None:
         prefix = "[DRY-RUN] " if result.dry_run else ""
+        stdout_line = f"stdout：{result.stdout_file}\n" if result.stdout_file else ""
+        stderr_line = f"stderr：{result.stderr_file}\n" if result.stderr_file else ""
         block = (
             f"[{result.start_time}]\n"
             f"模块：{result.module}\n"
             f"命令：{prefix}{sanitize(result.command)}\n"
             f"返回码：{result.returncode}\n"
+            f"{stdout_line}"
+            f"{stderr_line}"
             f"耗时：{result.duration:.1f}s\n\n"
         )
         with self.audit_file.open("a", encoding="utf-8") as fp:
             fp.write(block)
+
+    def _output_paths(self, module: str, start_mono: float) -> tuple[Path, Path]:
+        safe_module = re.sub(r"[^A-Za-z0-9_.-]+", "_", module).strip("_") or "command"
+        stamp = f"{int(time.time())}_{int(start_mono * 1000)}"
+        return self.command_output_dir / f"{stamp}_{safe_module}.stdout", self.command_output_dir / f"{stamp}_{safe_module}.stderr"
 
     def run(self, module: str, cmd: List[str], timeout: Optional[int] = None) -> CommandResult:
         command = self._format_command(cmd)
@@ -57,26 +70,31 @@ class CommandRunner:
         if self.verbose or self.dry_run:
             print(f"[{module}] {'[DRY-RUN] ' if self.dry_run else ''}{command}")
         if self.dry_run:
-            result = CommandResult(module, command, 0, "", "", start, now_str(), time.monotonic() - start_mono, True)
+            result = CommandResult(module, command, 0, "", "", "", "", start, now_str(), time.monotonic() - start_mono, True)
             self.results.append(result)
             self._write_audit(result)
             return result
+        stdout_path, stderr_path = self._output_paths(module, start_mono)
         try:
-            completed = subprocess.run(
-                [str(x) for x in cmd],
-                capture_output=True,
-                text=True,
-                timeout=timeout or self.timeout,
-                check=False,
-            )
-            stdout = completed.stdout if isinstance(completed.stdout, str) else (completed.stdout.decode("utf-8", errors="replace") if completed.stdout else "")
-            stderr = completed.stderr if isinstance(completed.stderr, str) else (completed.stderr.decode("utf-8", errors="replace") if completed.stderr else "")
+            with stdout_path.open("w", encoding="utf-8", errors="replace") as stdout_fp, stderr_path.open("w", encoding="utf-8", errors="replace") as stderr_fp:
+                completed = subprocess.run(
+                    [str(x) for x in cmd],
+                    stdout=stdout_fp,
+                    stderr=stderr_fp,
+                    text=True,
+                    timeout=timeout or self.timeout,
+                    check=False,
+                )
+            stdout = stdout_path.read_text(encoding="utf-8", errors="replace")
+            stderr = stderr_path.read_text(encoding="utf-8", errors="replace")
             result = CommandResult(
                 module,
                 command,
                 completed.returncode,
                 stdout,
                 stderr,
+                str(stdout_path),
+                str(stderr_path),
                 start,
                 now_str(),
                 time.monotonic() - start_mono,
@@ -87,9 +105,13 @@ class CommandRunner:
         except subprocess.TimeoutExpired as exc:
             stdout = exc.stdout if isinstance(exc.stdout, str) else (exc.stdout.decode("utf-8", errors="replace") if exc.stdout else "")
             stderr = exc.stderr if isinstance(exc.stderr, str) else (exc.stderr.decode("utf-8", errors="replace") if exc.stderr else "timeout")
-            result = CommandResult(module, command, 124, stdout, stderr, start, now_str(), time.monotonic() - start_mono)
+            stdout_path.write_text(stdout, encoding="utf-8", errors="replace")
+            stderr_path.write_text(stderr, encoding="utf-8", errors="replace")
+            result = CommandResult(module, command, 124, stdout, stderr, str(stdout_path), str(stderr_path), start, now_str(), time.monotonic() - start_mono)
         except Exception as exc:
-            result = CommandResult(module, command, 1, "", str(exc), start, now_str(), time.monotonic() - start_mono)
+            stdout_path.write_text("", encoding="utf-8")
+            stderr_path.write_text(str(exc), encoding="utf-8", errors="replace")
+            result = CommandResult(module, command, 1, "", str(exc), str(stdout_path), str(stderr_path), start, now_str(), time.monotonic() - start_mono)
         self.logger.info("命令结束 [%s] rc=%s duration=%.1fs", module, result.returncode, result.duration)
         if result.stdout:
             self.logger.info("stdout摘要: %s", sanitize(result.stdout[:1000]))
@@ -98,4 +120,3 @@ class CommandRunner:
         self.results.append(result)
         self._write_audit(result)
         return result
-
