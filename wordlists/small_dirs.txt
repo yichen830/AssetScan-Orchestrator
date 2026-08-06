@@ -1,0 +1,13 @@
+admin
+login
+manager
+status
+health
+actuator
+swagger
+api
+static
+upload
+backup
+test
+

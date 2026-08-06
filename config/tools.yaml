@@ -1,0 +1,6 @@
+custom_tools:
+  nginx_check:
+    enabled: false
+    command: "python3 scripts/nginx_check.py -f {targets_file} -o {output_dir}/nginx_check.txt"
+    description: "自定义 Nginx 检测脚本"
+

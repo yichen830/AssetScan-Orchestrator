@@ -1,0 +1,142 @@
+import tempfile
+import unittest
+from argparse import Namespace
+from pathlib import Path
+
+from core.orchestrator import _risk_host
+from core.risk_engine import RiskEngine
+from core.runner import CommandRunner
+from core.target_parser import parse_targets
+from modules.nuclei_runner import run_nuclei
+from parsers.nuclei_parser import parse_nuclei
+from report.text_report import write_text_report
+
+
+class CoreBehaviorTests(unittest.TestCase):
+    def test_parse_targets_deduplicates_and_classifies(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            source = out / "targets.txt"
+            source.write_text(
+                "# comment\n192.168.1.10\n192.168.1.0/24\n"
+                "http://192.168.1.10:8080\nintranet.local\n192.168.1.10\n",
+                encoding="utf-8",
+            )
+            result = parse_targets(target=None, file_path=source, output_dir=out)
+
+            self.assertEqual(result["all"].count("192.168.1.10"), 1)
+            self.assertIn("192.168.1.0/24", result["ips"])
+            self.assertIn("http://192.168.1.10:8080", result["web"])
+            self.assertIn("intranet.local", result["domains"])
+            self.assertTrue((out / "targets_all.txt").exists())
+
+    def test_risk_engine_flags_exposed_redis(self):
+        asset = {
+            "ip": "192.168.1.20",
+            "open_ports": [
+                {"port": 6379, "protocol": "tcp", "state": "open", "service": "redis"}
+            ],
+            "web_apps": [],
+        }
+        risks = RiskEngine().evaluate([asset], nuclei_results=[])
+        self.assertEqual(risks[0]["name"], "Redis 服务暴露")
+        self.assertEqual(risks[0]["level"], "High")
+
+    def test_risk_host_extracts_ip_from_port_suffix(self):
+        self.assertEqual(_risk_host("192.168.1.20:6379"), "192.168.1.20")
+
+    def test_risk_host_extracts_ip_from_url(self):
+        self.assertEqual(_risk_host("http://192.168.1.10:8080"), "192.168.1.10")
+
+    def test_risk_host_returns_plain_ip(self):
+        self.assertEqual(_risk_host("10.0.0.1"), "10.0.0.1")
+
+    def test_risk_matching_does_not_cross_match_similar_ips(self):
+        from core.orchestrator import Orchestrator
+        assets = [
+            {"ip": "192.168.1.1", "open_ports": [], "web_apps": [], "risks": []},
+            {"ip": "192.168.1.10", "open_ports": [], "web_apps": [], "risks": []},
+        ]
+        risks = [
+            {"name": "Redis 暴露", "level": "High", "asset": "192.168.1.10:6379", "evidence": "", "description": "", "recommendation": ""},
+        ]
+        for asset in assets:
+            ip = asset.get("ip", "")
+            asset["risks"] = [r for r in risks if _risk_host(r.get("asset", "")) == ip]
+        self.assertEqual(len(assets[0]["risks"]), 0)
+        self.assertEqual(len(assets[1]["risks"]), 1)
+
+    def test_runner_dry_run_writes_audit_without_execution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            runner = CommandRunner(
+                output_dir=base / "output",
+                log_dir=base / "logs",
+                timeout=5,
+                dry_run=True,
+                verbose=False,
+            )
+            result = runner.run("unit", ["python3", "-c", "raise SystemExit(7)"])
+
+            self.assertEqual(result.returncode, 0)
+            audit = (base / "output" / "commands_audit.txt").read_text(encoding="utf-8")
+            self.assertIn("模块：unit", audit)
+            self.assertIn("[DRY-RUN]", audit)
+
+    def test_text_report_shows_no_risks_message_when_empty(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            result = {
+                "scan_info": {"scan_time": "2025-01-01", "end_time": "2025-01-01", "target": "test", "mode": "safe"},
+                "summary": {"alive_host_count": 0, "open_port_count": 0, "web_service_count": 0,
+                            "high_risk_count": 0, "medium_risk_count": 0, "low_risk_count": 0},
+                "risks": [],
+            }
+            path = write_text_report(result, out)
+            text = path.read_text(encoding="utf-8")
+            self.assertIn("- 无", text)
+            self.assertIn("暂无高危风险", text)
+
+    def test_parse_nuclei_reads_jsonl_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "nuclei.jsonl"
+            path.write_text(
+                '{"template-id":"cve-2024-4577","template-path":"http/cves/2024/CVE-2024-4577.yaml",'
+                '"info":{"name":"PHP CGI Argument Injection","severity":"critical"},'
+                '"type":"http","host":"https://example.test","matched-at":"https://example.test/index.php",'
+                '"matcher-name":"body","extracted-results":["PHP Version"]}\n',
+                encoding="utf-8",
+            )
+
+            rows = parse_nuclei(path)
+
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["template"], "cve-2024-4577")
+            self.assertEqual(rows[0]["severity"], "critical")
+            self.assertEqual(rows[0]["url"], "https://example.test/index.php")
+            self.assertIn("PHP CGI Argument Injection", rows[0]["evidence"])
+
+    def test_nuclei_runner_uses_jsonl_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            web_targets = base / "web_targets.txt"
+            web_targets.write_text("https://example.test\n", encoding="utf-8")
+            runner = CommandRunner(base / "output", base / "logs", timeout=5, dry_run=True, verbose=False)
+            args = Namespace(
+                enable_nuclei=True,
+                mode="aggressive",
+                nuclei_templates="",
+                exclude_dangerous=True,
+            )
+
+            out = run_nuclei(args, runner, {"nuclei": {"installed": True, "path": "/usr/bin/nuclei"}}, web_targets)
+
+            self.assertEqual(out.name, "nuclei.jsonl")
+            command = runner.results[-1].command
+            self.assertIn("-jsonl", command)
+            self.assertIn("-o", command)
+            self.assertIn("nuclei.jsonl", command)
+
+
+if __name__ == "__main__":
+    unittest.main()

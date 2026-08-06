@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+import argparse
+from pathlib import Path
+
+from core.orchestrator import Orchestrator
+from utils.console import error, info
+from utils.file_utils import ensure_dir
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="AssetScan-Orchestrator 离线资产自动扫描编排平台")
+    parser.add_argument("-t", "--target", help="单个目标，支持 IP、CIDR、域名、URL")
+    parser.add_argument("-f", "--file", help="从文件读取目标")
+    parser.add_argument("-o", "--output", default="output", help="输出目录，默认 output/")
+    parser.add_argument("--mode", choices=["safe", "normal", "deep", "aggressive"], default="safe")
+    parser.add_argument("--dry-run", action="store_true", help="只打印计划执行的命令")
+    parser.add_argument("--verbose", action="store_true", help="显示详细输出")
+    parser.add_argument("--yes", action="store_true", help="确认执行高强度或耗时扫描")
+    parser.add_argument("--timeout", type=int, default=1800, help="单条命令超时时间")
+    parser.add_argument("--threads", type=int, default=50, help="线程数")
+    parser.add_argument("-p", "--ports", help="自定义端口，例如 22,80,443 或 1-1000")
+    parser.add_argument("--full-port", action="store_true", help="全端口扫描")
+    parser.add_argument("--top-ports", type=int, default=1000, help="扫描常见端口数量")
+    parser.add_argument("--rate", type=int, default=5000, help="masscan 或 nmap min-rate")
+    parser.add_argument("--enable-nuclei", action="store_true")
+    parser.add_argument("--enable-fscan", action="store_true")
+    parser.add_argument("--enable-dirscan", action="store_true")
+    parser.add_argument("--enable-custom", action="store_true")
+    parser.add_argument("--service-deep", action="store_true")
+    parser.add_argument("--web-deep", action="store_true")
+    parser.add_argument("--exclude-dangerous", action=argparse.BooleanOptionalAction, default=True)
+    parser.add_argument("--nuclei-templates", help="指定 nuclei 本地模板目录")
+    parser.add_argument("--dir-wordlist", default="wordlists/small_dirs.txt", help="指定目录扫描小字典")
+    parser.add_argument("--batch-size", type=int, default=256, help="大网段分批大小")
+    return parser
+
+
+def main() -> int:
+    parser = build_parser()
+    args = parser.parse_args()
+    if not args.target and not args.file:
+        parser.error("必须指定 -t/--target 或 -f/--file")
+    ensure_dir(Path(args.output))
+    ensure_dir(Path("logs"))
+    try:
+        result = Orchestrator(args).run()
+    except KeyboardInterrupt:
+        error("用户中断，已安全退出。")
+        return 130
+    except SystemExit:
+        raise
+    except Exception as exc:
+        error(f"运行失败: {exc}")
+        return 1
+    info(f"扫描完成，结果目录: {result['scan_info']['output_dir']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+

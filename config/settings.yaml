@@ -1,0 +1,37 @@
+scan:
+  default_mode: safe
+  default_timeout: 1800
+  default_threads: 50
+  default_rate: 5000
+  batch_size: 256
+
+safety:
+  require_yes_for_deep: true
+  require_yes_for_aggressive: true
+  max_rate_without_yes: 10000
+  exclude_dangerous_templates: true
+
+web:
+  web_ports:
+    - 80
+    - 81
+    - 82
+    - 83
+    - 88
+    - 443
+    - 7001
+    - 7002
+    - 8000
+    - 8008
+    - 8080
+    - 8081
+    - 8088
+    - 8090
+    - 8443
+    - 8888
+    - 9000
+    - 9090
+    - 9200
+    - 9443
+    - 10000
+
