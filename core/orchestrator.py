@@ -6,6 +6,7 @@ from urllib.parse import urlparse
 from core.fingerprint_engine import aggregate_assets, build_web_targets
 from core.risk_engine import RiskEngine
 from core.runner import CommandRunner
+from core.scan_state import ScanState
 from core.target_parser import parse_targets
 from core.tool_check import check_tools
 from modules.custom_runner import run_custom
@@ -59,6 +60,12 @@ class Orchestrator:
         self.log_dir = ensure_dir(Path("logs"))
         self.runner = CommandRunner(self.output_dir, self.log_dir, args.timeout, args.dry_run, args.verbose)
         self.web_ports = _load_web_ports()
+        self.state = ScanState(self.output_dir, reset=getattr(args, "reset_state", False))
+        self.force_modules = {
+            item.strip()
+            for item in str(getattr(args, "force_module", "") or "").split(",")
+            if item.strip()
+        }
 
     def run(self) -> Dict[str, Any]:
         started = time.monotonic()
@@ -66,17 +73,22 @@ class Orchestrator:
         self._enforce_safety()
         self.runner.logger.info("程序启动 target=%s file=%s mode=%s output=%s", self.args.target, self.args.file, self.args.mode, self.output_dir)
         parsed_targets = parse_targets(self.args.target, Path(self.args.file) if self.args.file else None, self.output_dir)
+        self.state.configure(parsed_targets.get("all", []), self.args.mode)
         tool_status = check_tools()
         self.runner.logger.info("工具检测结果: %s", tool_status)
-        alive_file = run_alive_probe(self.runner, tool_status, parsed_targets["ips"]) if parsed_targets["ips"] else self.output_dir / "alive_hosts.txt"
+        alive_file = self._run_stateful(
+            "alive_probe",
+            lambda: run_alive_probe(self.runner, tool_status, parsed_targets["ips"]),
+            kind="path",
+        ) if parsed_targets["ips"] else self.output_dir / "alive_hosts.txt"
         alive_hosts = read_lines(alive_file)
         scan_targets = alive_hosts or parsed_targets["ips"]
 
-        masscan_file = run_masscan(self.args, self.runner, tool_status, scan_targets)
+        masscan_file = self._run_stateful("masscan", lambda: run_masscan(self.args, self.runner, tool_status, scan_targets), kind="optional_path")
         masscan_rows = parse_masscan(masscan_file) if masscan_file else []
         masscan_ports = ",".join(str(x["port"]) for x in sorted(masscan_rows, key=lambda r: r["port"]))
 
-        nmap_files = run_nmap(self.args, self.runner, tool_status, scan_targets, masscan_ports, masscan_rows)
+        nmap_files = self._run_stateful("nmap", lambda: run_nmap(self.args, self.runner, tool_status, scan_targets, masscan_ports, masscan_rows), kind="paths")
         nmap_rows: List[dict] = []
         for path in nmap_files:
             nmap_rows.extend(parse_nmap_xml(path))
@@ -85,12 +97,12 @@ class Orchestrator:
         web_targets_file = self.output_dir / "web_targets.txt"
         write_lines(web_targets_file, web_targets)
 
-        httpx_file = run_httpx(self.args, self.runner, tool_status, web_targets_file)
-        whatweb_file = run_whatweb(self.args, self.runner, tool_status, web_targets_file)
-        nuclei_file = run_nuclei(self.args, self.runner, tool_status, web_targets_file)
-        fscan_file = run_fscan(self.args, self.runner, tool_status, scan_targets)
-        dir_files = run_dirscan(self.args, self.runner, tool_status, web_targets)
-        run_custom(self.args, self.runner, self.output_dir / "targets_all.txt", web_targets_file, Path("config/tools.yaml"))
+        httpx_file = self._run_stateful("httpx", lambda: run_httpx(self.args, self.runner, tool_status, web_targets_file), kind="optional_path")
+        whatweb_file = self._run_stateful("whatweb", lambda: run_whatweb(self.args, self.runner, tool_status, web_targets_file), kind="optional_path")
+        nuclei_file = self._run_stateful("nuclei", lambda: run_nuclei(self.args, self.runner, tool_status, web_targets_file), kind="optional_path")
+        fscan_file = self._run_stateful("fscan", lambda: run_fscan(self.args, self.runner, tool_status, scan_targets), kind="optional_path")
+        dir_files = self._run_stateful("dirscan", lambda: run_dirscan(self.args, self.runner, tool_status, web_targets), kind="paths")
+        self._run_stateful("custom", lambda: run_custom(self.args, self.runner, self.output_dir / "targets_all.txt", web_targets_file, Path("config/tools.yaml")), kind="none")
 
         httpx_rows = parse_httpx(httpx_file) if httpx_file else []
         whatweb_rows = parse_whatweb(whatweb_file) if whatweb_file else []
@@ -107,8 +119,45 @@ class Orchestrator:
         write_json_report(result, self.output_dir)
         write_text_report(result, self.output_dir)
         write_html_report(result, self.output_dir)
+        self.state.mark_finished("reports", [self.output_dir / "result.json", self.output_dir / "summary.txt", self.output_dir / "report.html"], [], getattr(self.args, "dry_run", False))
+        result["scan_state"] = self.state.to_dict()
+        write_json_report(result, self.output_dir)
         self.runner.logger.info("程序结束 output=%s", self.output_dir)
         return result
+
+    def _run_stateful(self, module: str, callback, kind: str):
+        resume = bool(getattr(self.args, "resume", False))
+        if self.state.should_skip(module, resume, self.force_modules):
+            self.runner.logger.info("断点续扫跳过模块 [%s]", module)
+            self.state.mark_skipped(module)
+            return self._restore_stateful_result(module, kind)
+        before = len(self.runner.results)
+        self.state.mark_running(module)
+        result = callback()
+        command_results = self.runner.results[before:]
+        output_files = self._normalize_output_files(result)
+        self.state.mark_finished(module, output_files, command_results, getattr(self.args, "dry_run", False))
+        return result
+
+    def _restore_stateful_result(self, module: str, kind: str):
+        files = self.state.output_files(module)
+        if kind == "paths":
+            return files
+        if kind == "path":
+            return files[0] if files else self.output_dir / "alive_hosts.txt"
+        if kind == "optional_path":
+            return files[0] if files else None
+        return None
+
+    @staticmethod
+    def _normalize_output_files(result) -> List[Path]:
+        if result is None:
+            return []
+        if isinstance(result, Path):
+            return [result]
+        if isinstance(result, list):
+            return [path for path in result if isinstance(path, Path)]
+        return []
 
     def _enforce_safety(self) -> None:
         if self.args.mode in {"deep", "aggressive"} and not self.args.yes:
@@ -145,4 +194,5 @@ class Orchestrator:
             "assets": assets,
             "risks": risks,
             "commands": [r.to_record() for r in self.runner.results],
+            "scan_state": self.state.to_dict(),
         }

@@ -43,6 +43,10 @@ python3 -m unittest discover -s tests -v
 
 # dry-run 测试
 python3 main.py -t 192.168.1.1 --mode safe --dry-run
+
+# 安装 CLI 命令
+python3 -m pip install -e .
+assetscan --help
 ```
 
 ---
@@ -191,6 +195,18 @@ python3 main.py -t 192.168.1.0/24 --mode safe -o /tmp/scan_20250101
 python3 main.py -t 10.0.0.0/16 --mode aggressive --timeout 3600 --yes
 ```
 
+### 场景 8：中断后断点续扫
+
+```bash
+assetscan -t 10.0.0.0/16 --mode aggressive --timeout 3600 --yes --resume
+```
+
+### 场景 9：断点续扫时强制重跑指定模块
+
+```bash
+assetscan -t 10.0.0.0/16 --mode aggressive --yes --resume --force-module nmap,httpx
+```
+
 ---
 
 ## 漏洞扫描（nuclei）
@@ -274,6 +290,9 @@ python3 main.py -t 192.168.1.0/24 --mode aggressive \
 | `--enable-custom` | 否 | 启用自定义工具 |
 | `--service-deep` | 否 | nmap 深度服务识别（-A -O） |
 | `--web-deep` | 否 | httpx/whatweb 深度指纹 |
+| `--resume` | 否 | 读取 `scan_state.json`，跳过上次成功且输出文件仍存在的模块 |
+| `--force-module` | 空 | 逗号分隔的模块名，断点续扫时强制重跑，如 `nmap,httpx` |
+| `--reset-state` | 否 | 运行前清空当前输出目录的 `scan_state.json` |
 | `--exclude-dangerous` | 是 | 排除 nuclei 危险模板 |
 | `--no-exclude-dangerous` | - | 不排除危险模板 |
 | `--nuclei-templates` | 无 | nuclei 模板目录路径 |
@@ -294,6 +313,7 @@ python3 main.py -t 192.168.1.0/24 --mode aggressive \
 | `result.json` | JSON | 完整结构化结果（资产、端口、Web、风险、命令） |
 | `summary.txt` | TXT | 纯文本摘要：目标数、存活主机、开放端口、风险统计、优先处理建议 |
 | `report.html` | HTML | 单文件离线报告，可直接浏览器打开 |
+| `scan_state.json` | JSON | 模块执行状态，用于断点续扫 |
 
 ### 审计文件
 

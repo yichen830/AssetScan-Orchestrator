@@ -11,6 +11,7 @@ AssetScan-Orchestrator 是一个面向授权内网安全评估、渗透测试前
 - 生成 `result.json`、`summary.txt`、`report.html`。
 - 记录 `logs/scan.log`、`output/commands_audit.txt` 和 `output/command_outputs/`。
 - 支持 `--dry-run` 只打印和审计命令。
+- 支持 `scan_state.json` 记录任务状态，并通过 `--resume` 断点续扫。
 
 ## 适用场景
 
@@ -49,6 +50,22 @@ AssetScan-Orchestrator/
 cd AssetScan-Orchestrator
 python3 -m unittest discover -s tests
 python3 main.py -t 192.168.1.10 --mode safe --dry-run
+```
+
+安装为本机 CLI：
+
+```bash
+pipx install -e .
+assetscan -t 192.168.1.10 --mode safe --dry-run
+```
+
+如果使用虚拟环境开发：
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e .
+assetscan --help
 ```
 
 Python 核心逻辑只依赖标准库。扫描能力取决于 Kali 本机已安装工具。
@@ -120,6 +137,18 @@ python3 main.py -t http://192.168.1.10 --enable-dirscan --dir-wordlist wordlists
 python3 main.py -t 192.168.1.0/24 --mode aggressive --full-port --dry-run --yes
 ```
 
+中断后断点续扫：
+
+```bash
+assetscan -t 192.168.1.0/24 --mode aggressive --full-port --yes --resume
+```
+
+强制重跑指定模块：
+
+```bash
+assetscan -t 192.168.1.0/24 --mode aggressive --yes --resume --force-module nmap,httpx
+```
+
 ## 模式区别
 
 - safe：nmap 常见端口、httpx、whatweb；不调用 nuclei、fscan、目录扫描、全端口扫描。
@@ -147,14 +176,29 @@ python3 main.py -t 192.168.1.0/24 --mode aggressive --full-port --dry-run --yes
 
 `--dry-run` 不执行外部工具，只打印计划命令并写入 `output/commands_audit.txt`，适合扫描前审批。真实执行时，每条命令的 stdout/stderr 会写入 `output/command_outputs/`，报告和审计文件记录对应路径。
 
+## 断点续扫
+
+每次运行会写入 `output/scan_state.json`，记录模块状态、返回码、耗时、命令和输出文件路径。添加 `--resume` 后，程序会跳过上次成功且输出文件仍存在的模块；如果输出文件缺失、模块失败或被 `--force-module` 指定，则会重新执行。`--reset-state` 可清空旧状态后重新扫描。
+
 ## 报告说明
 
 - `output/result.json`：完整结构化结果
 - `output/summary.txt`：纯文本摘要和优先处理建议
 - `output/report.html`：单文件离线 HTML 报告
+- `output/scan_state.json`：模块执行状态，用于断点续扫
 - `logs/scan.log`：程序日志
 - `output/commands_audit.txt`：命令审计
 - `output/command_outputs/`：每条外部命令的 stdout/stderr 原始输出
+
+## GitHub 发布前检查
+
+```bash
+python3 -m unittest discover -s tests
+assetscan --help
+assetscan -t 192.168.1.10 --mode safe --dry-run -o /tmp/assetscan-smoke --reset-state
+```
+
+仓库已包含 GitHub Actions CI，会在 Python 3.10、3.11、3.12、3.13 上执行单元测试、CLI 帮助命令和 dry-run 冒烟。提交前不要包含 `output/`、`logs/`、虚拟环境、构建产物或真实目标数据。
 
 ## 常见问题
 

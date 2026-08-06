@@ -1,6 +1,11 @@
 __pycache__/
 *.pyc
 *.pyo
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
 output/
 logs/
 *.egg-info/
@@ -8,6 +13,7 @@ dist/
 build/
 .eggs/
 *.egg
+pip-wheel-metadata/
 .venv/
 venv/
 .git.backup-corrupt-*/

@@ -33,6 +33,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--dir-wordlist", default="wordlists/small_dirs.txt", help="指定目录扫描小字典")
     parser.add_argument("--max-dirscan-targets", type=int, default=25, help="目录扫描最多处理的 Web 目标数")
     parser.add_argument("--batch-size", type=int, default=256, help="大网段分批大小")
+    parser.add_argument("--resume", action="store_true", help="从输出目录 scan_state.json 断点续扫")
+    parser.add_argument("--force-module", default="", help="逗号分隔的模块名，断点续扫时强制重跑，例如 nmap,httpx")
+    parser.add_argument("--reset-state", action="store_true", help="运行前清空输出目录中的 scan_state.json")
     return parser
 
 

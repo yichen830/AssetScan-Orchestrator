@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "assetscan-orchestrator"
+version = "0.2.0"
+description = "Offline asset scan orchestration CLI for authorized internal security assessment"
+readme = "README.md"
+requires-python = ">=3.10"
+
+[project.scripts]
+assetscan = "main:main"
+
+[tool.setuptools]
+py-modules = ["main"]
+
+[tool.setuptools.packages.find]
+include = ["core*", "modules*", "parsers*", "report*", "utils*"]

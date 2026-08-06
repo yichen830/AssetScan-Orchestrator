@@ -23,7 +23,13 @@ def write_text_report(result: dict, output_dir: Path) -> Path:
     lines += [f"- {r['asset']} {r['name']}" for r in high] if high else ["- 无"]
     lines += ["", "建议优先处理项:"]
     lines += [f"- {r['asset']}: {r['recommendation']}" for r in high[:10]] if high else ["- 暂无高危风险，继续关注中低危暴露面。"]
+    modules = result.get("scan_state", {}).get("modules", {})
+    if modules:
+        failed = [name for name, record in modules.items() if record.get("status") == "failed"]
+        skipped = [name for name, record in modules.items() if record.get("status") == "skipped"]
+        lines += ["", "任务状态:"]
+        lines += [f"- 跳过模块: {', '.join(skipped)}"] if skipped else ["- 跳过模块: 无"]
+        lines += [f"- 失败模块: {', '.join(failed)}"] if failed else ["- 失败模块: 无"]
     path = output_dir / "summary.txt"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
-
