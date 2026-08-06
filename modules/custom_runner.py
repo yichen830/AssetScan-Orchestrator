@@ -8,20 +8,18 @@ from core.runner import CommandRunner
 def _load_simple_tools(path: Path) -> Dict[str, dict]:
     if not path.exists():
         return {}
+    try:
+        import yaml
+        data = yaml.safe_load(path.read_text(encoding="utf-8", errors="ignore")) or {}
+    except Exception:
+        return {}
+    raw_tools = data.get("custom_tools", {}) if isinstance(data, dict) else {}
+    if not isinstance(raw_tools, dict):
+        return {}
     tools: Dict[str, dict] = {}
-    current = None
-    for raw in path.read_text(encoding="utf-8", errors="ignore").splitlines():
-        line = raw.rstrip()
-        if line.startswith("  ") and line.strip().endswith(":"):
-            current = line.strip()[:-1]
-            tools[current] = {}
-        elif current and ":" in line:
-            key, value = line.strip().split(":", 1)
-            value = value.strip().strip('"').strip("'")
-            if value.lower() in {"true", "false"}:
-                tools[current][key] = value.lower() == "true"
-            else:
-                tools[current][key] = value
+    for name, item in raw_tools.items():
+        if isinstance(name, str) and isinstance(item, dict):
+            tools[name] = dict(item)
     return tools
 
 

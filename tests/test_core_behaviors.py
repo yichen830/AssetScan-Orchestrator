@@ -8,6 +8,7 @@ from core.risk_engine import RiskEngine
 from core.runner import CommandRunner
 from core.target_parser import parse_targets
 from modules.dirscan_runner import run_dirscan
+from modules.custom_runner import _load_simple_tools
 from modules.nmap_runner import run_nmap
 from modules.nuclei_runner import run_nuclei
 from parsers.nuclei_parser import parse_nuclei
@@ -200,6 +201,48 @@ class CoreBehaviorTests(unittest.TestCase):
             self.assertEqual(len(commands), 2)
             self.assertTrue(any("-p 80" in c and "192.168.1.10" in c and "192.168.1.20" not in c for c in commands))
             self.assertTrue(any("-p 443" in c and "192.168.1.20" in c and "192.168.1.10" not in c for c in commands))
+
+    def test_custom_tools_loader_reads_yaml_root_and_quoted_colons(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "tools.yaml"
+            config.write_text(
+                "custom_tools:\n"
+                "  header_check:\n"
+                "    enabled: true\n"
+                "    command: \"python3 scripts/check.py --header 'X-Test: value' -f {targets_file}\"\n"
+                "    description: \"check quoted colon values\"\n"
+                "  disabled_tool:\n"
+                "    enabled: false\n"
+                "    command: \"echo should-not-run\"\n",
+                encoding="utf-8",
+            )
+
+            tools = _load_simple_tools(config)
+
+            self.assertIn("header_check", tools)
+            self.assertNotIn("custom_tools", tools)
+            self.assertEqual(tools["header_check"]["command"], "python3 scripts/check.py --header 'X-Test: value' -f {targets_file}")
+            self.assertFalse(tools["disabled_tool"]["enabled"])
+
+    def test_custom_tools_loader_ignores_non_custom_tool_sections(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            config = Path(tmp) / "tools.yaml"
+            config.write_text(
+                "metadata:\n"
+                "  unsafe_example:\n"
+                "    enabled: true\n"
+                "    command: \"echo should-not-load\"\n"
+                "custom_tools:\n"
+                "  safe_example:\n"
+                "    enabled: true\n"
+                "    command: \"echo {output_dir}\"\n",
+                encoding="utf-8",
+            )
+
+            tools = _load_simple_tools(config)
+
+            self.assertIn("safe_example", tools)
+            self.assertNotIn("unsafe_example", tools)
 
 
 if __name__ == "__main__":
