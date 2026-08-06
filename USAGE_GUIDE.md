@@ -115,7 +115,7 @@ python3 main.py -t 192.168.1.0/24 --mode aggressive \
 python3 main.py -t 192.168.1.0/24 --mode aggressive --full-port --dry-run --yes
 ```
 
-所有命令只打印不执行，结果写入 `output/commands_audit.txt`。
+所有命令只打印不执行，结果写入 `output/commands_audit.txt`。真实执行时，外部工具的 stdout/stderr 会落盘到 `output/command_outputs/`。
 
 ---
 
@@ -231,9 +231,10 @@ python3 main.py -t 192.168.1.0/24 --mode aggressive \
 
 ### 安全限制
 
-- 固定排除 `dos,intrusive,destructive,bruteforce` 标签的模板
+- 固定排除 `dos,intrusive,destructive,bruteforce,brute,fuzz,dast,oast` 标签的模板
 - 可用 `--no-exclude-dangerous` 取消排除（不推荐）
 - 不会自动下载或更新模板
+- 输出文件为 `output/nuclei.jsonl`，解析器兼容旧版文本输出
 
 ### nuclei 超时处理
 
@@ -277,6 +278,7 @@ python3 main.py -t 192.168.1.0/24 --mode aggressive \
 | `--no-exclude-dangerous` | - | 不排除危险模板 |
 | `--nuclei-templates` | 无 | nuclei 模板目录路径 |
 | `--dir-wordlist` | `wordlists/small_dirs.txt` | 目录扫描字典 |
+| `--max-dirscan-targets` | `25` | 目录扫描最多处理的 Web 目标数 |
 | `--batch-size` | `256` | 大网段分批大小 |
 
 ---
@@ -297,7 +299,8 @@ python3 main.py -t 192.168.1.0/24 --mode aggressive \
 
 | 文件 | 内容 |
 |------|------|
-| `commands_audit.txt` | 所有执行的命令、返回码、耗时 |
+| `commands_audit.txt` | 所有执行的命令、返回码、耗时、stdout/stderr 路径 |
+| `command_outputs/` | 每条外部命令的 stdout/stderr 原始输出 |
 | `logs/scan.log` | 程序运行日志 |
 
 ### 中间数据文件
@@ -308,13 +311,14 @@ python3 main.py -t 192.168.1.0/24 --mode aggressive \
 | `targets_ip.txt` | IP 目标 |
 | `targets_web.txt` | URL 目标 |
 | `targets_domain.txt` | 域名目标 |
+| `targets_unknown.txt` | 未识别或未扫描的目标 |
 | `alive_hosts.txt` | 存活主机列表 |
 | `web_targets.txt` | Web 目标列表 |
 | `nmap_*.xml` | nmap 扫描结果（XML 格式） |
 | `masscan.lst` | masscan 扫描结果 |
 | `httpx*.json` | httpx Web 指纹结果 |
 | `whatweb*.json` | whatweb Web 指纹结果 |
-| `nuclei.txt` | nuclei 漏洞检测结果 |
+| `nuclei.jsonl` | nuclei 漏洞检测结果 |
 | `fscan.txt` | fscan 扫描结果 |
 | `dirscan_*.txt` | 目录探测结果 |
 
@@ -481,7 +485,7 @@ python3 main.py -t TARGET --mode safe -o /tmp/scan_result
 python3 main.py -t 192.168.1.0/24 --mode aggressive --full-port --dry-run --yes
 ```
 
-结果写入 `output/commands_audit.txt`。
+结果写入 `output/commands_audit.txt`。真实执行时，原始 stdout/stderr 写入 `output/command_outputs/`。
 
 ### Q: 如何扫多个目标？
 

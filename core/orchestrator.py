@@ -144,5 +144,5 @@ class Orchestrator:
             },
             "assets": assets,
             "risks": risks,
-            "commands": [r.__dict__ for r in self.runner.results],
+            "commands": [r.to_record() for r in self.runner.results],
         }

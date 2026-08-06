@@ -9,7 +9,7 @@ AssetScan-Orchestrator 是一个面向授权内网安全评估、渗透测试前
 - 支持 safe、normal、deep、aggressive 四种模式。
 - 支持存活探测、端口扫描、服务识别、Web 指纹、本地 nuclei 模板检测、小字典目录探测。
 - 生成 `result.json`、`summary.txt`、`report.html`。
-- 记录 `logs/scan.log` 和 `output/commands_audit.txt`。
+- 记录 `logs/scan.log`、`output/commands_audit.txt` 和 `output/command_outputs/`。
 - 支持 `--dry-run` 只打印和审计命令。
 
 ## 适用场景
@@ -129,7 +129,7 @@ python3 main.py -t 192.168.1.0/24 --mode aggressive --full-port --dry-run --yes
 
 ## nuclei 本地模板
 
-必须显式添加 `--enable-nuclei`。建议同时指定 `--nuclei-templates /path/to/local/templates`。程序不会自动更新模板，并固定排除 `dos,intrusive,destructive,bruteforce` 标签。
+必须显式添加 `--enable-nuclei`。建议同时指定 `--nuclei-templates /path/to/local/templates`。程序不会自动更新模板，默认输出 `output/nuclei.jsonl`，并固定排除 `dos,intrusive,destructive,bruteforce,brute,fuzz,dast,oast` 标签。
 
 ## fscan 安全模式
 
@@ -137,7 +137,7 @@ python3 main.py -t 192.168.1.0/24 --mode aggressive --full-port --dry-run --yes
 
 ## 目录扫描
 
-必须显式添加 `--enable-dirscan`。默认使用 `wordlists/small_dirs.txt`，线程不超过 10，不递归爆扫，不做 fuzz 和参数爆破。目录扫描可能产生较多请求，应在授权窗口内使用。
+必须显式添加 `--enable-dirscan`。默认使用 `wordlists/small_dirs.txt`，线程不超过 10，最多处理前 25 个 Web 目标，不递归爆扫，不做 fuzz 和参数爆破。目录扫描可能产生较多请求，应在授权窗口内使用，可用 `--max-dirscan-targets` 调整上限。
 
 ## 自定义工具配置
 
@@ -145,7 +145,7 @@ python3 main.py -t 192.168.1.0/24 --mode aggressive --full-port --dry-run --yes
 
 ## dry-run 审计模式
 
-`--dry-run` 不执行外部工具，只打印计划命令并写入 `output/commands_audit.txt`，适合扫描前审批。
+`--dry-run` 不执行外部工具，只打印计划命令并写入 `output/commands_audit.txt`，适合扫描前审批。真实执行时，每条命令的 stdout/stderr 会写入 `output/command_outputs/`，报告和审计文件记录对应路径。
 
 ## 报告说明
 
@@ -154,6 +154,7 @@ python3 main.py -t 192.168.1.0/24 --mode aggressive --full-port --dry-run --yes
 - `output/report.html`：单文件离线 HTML 报告
 - `logs/scan.log`：程序日志
 - `output/commands_audit.txt`：命令审计
+- `output/command_outputs/`：每条外部命令的 stdout/stderr 原始输出
 
 ## 常见问题
 
@@ -175,4 +176,3 @@ AssetScan-Orchestrator 离线资产自动扫描编排平台
 ## 合法授权声明
 
 本项目仅用于合法授权的内网安全评估、安全巡检和资产管理。使用者必须确保目标资产属于本人或已获得明确书面授权。任何未授权扫描、攻击、破坏、数据获取或规避访问控制的行为均与本项目无关。
-

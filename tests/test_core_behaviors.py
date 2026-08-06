@@ -115,6 +115,19 @@ class CoreBehaviorTests(unittest.TestCase):
             self.assertEqual(result.stdout, "hello\n")
             self.assertEqual(result.stderr, "warn\n")
 
+    def test_command_result_record_truncates_embedded_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            runner = CommandRunner(base / "output", base / "logs", timeout=5, dry_run=False, verbose=False)
+            result = runner.run("unit", ["python3", "-c", "print('x' * 2000)"])
+
+            record = result.to_record(max_output_chars=50)
+
+            self.assertLessEqual(len(record["stdout"]), 70)
+            self.assertTrue(record["stdout_truncated"])
+            self.assertTrue(record["stdout_file"].endswith(".stdout"))
+            self.assertEqual(record["stderr"], "")
+
     def test_text_report_shows_no_risks_message_when_empty(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)

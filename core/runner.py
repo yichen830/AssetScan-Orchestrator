@@ -25,6 +25,25 @@ class CommandResult:
     duration: float
     dry_run: bool = False
 
+    def to_record(self, max_output_chars: int = 1000) -> dict:
+        stdout = self.stdout or ""
+        stderr = self.stderr or ""
+        return {
+            "module": self.module,
+            "command": self.command,
+            "returncode": self.returncode,
+            "stdout": stdout[:max_output_chars],
+            "stderr": stderr[:max_output_chars],
+            "stdout_truncated": len(stdout) > max_output_chars,
+            "stderr_truncated": len(stderr) > max_output_chars,
+            "stdout_file": self.stdout_file,
+            "stderr_file": self.stderr_file,
+            "start_time": self.start_time,
+            "end_time": self.end_time,
+            "duration": self.duration,
+            "dry_run": self.dry_run,
+        }
+
 
 class CommandRunner:
     def __init__(self, output_dir: Path, log_dir: Path, timeout: int = 1800, dry_run: bool = False, verbose: bool = False):
