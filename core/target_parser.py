@@ -63,5 +63,5 @@ def parse_targets(target: Optional[str], file_path: Optional[Path], output_dir: 
     write_lines(output_dir / "targets_ip.txt", ips)
     write_lines(output_dir / "targets_web.txt", web)
     write_lines(output_dir / "targets_domain.txt", domains)
+    write_lines(output_dir / "targets_unknown.txt", unknown)
     return result
-

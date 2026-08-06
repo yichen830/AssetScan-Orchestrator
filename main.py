@@ -31,6 +31,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--exclude-dangerous", action=argparse.BooleanOptionalAction, default=True)
     parser.add_argument("--nuclei-templates", help="指定 nuclei 本地模板目录")
     parser.add_argument("--dir-wordlist", default="wordlists/small_dirs.txt", help="指定目录扫描小字典")
+    parser.add_argument("--max-dirscan-targets", type=int, default=25, help="目录扫描最多处理的 Web 目标数")
     parser.add_argument("--batch-size", type=int, default=256, help="大网段分批大小")
     return parser
 
@@ -58,4 +59,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

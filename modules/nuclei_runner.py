@@ -3,6 +3,8 @@ from typing import Dict, Optional
 
 from core.runner import CommandRunner
 
+DANGEROUS_TAGS = "dos,intrusive,destructive,bruteforce,brute,fuzz,dast,oast"
+
 
 def run_nuclei(args, runner: CommandRunner, tool_status: Dict[str, dict], web_targets_file: Path) -> Optional[Path]:
     if not args.enable_nuclei or args.mode == "safe":
@@ -18,7 +20,7 @@ def run_nuclei(args, runner: CommandRunner, tool_status: Dict[str, dict], web_ta
     out = runner.output_dir / "nuclei.jsonl"
     cmd = ["nuclei", "-l", str(web_targets_file), "-severity", severities, "-jsonl", "-o", str(out)]
     if getattr(args, "exclude_dangerous", True):
-        cmd += ["-exclude-tags", "dos,intrusive,destructive,bruteforce"]
+        cmd += ["-exclude-tags", DANGEROUS_TAGS]
     if templates:
         cmd += ["-templates", str(templates)]
     runner.run("nuclei", cmd)

@@ -76,7 +76,7 @@ class Orchestrator:
         masscan_rows = parse_masscan(masscan_file) if masscan_file else []
         masscan_ports = ",".join(str(x["port"]) for x in sorted(masscan_rows, key=lambda r: r["port"]))
 
-        nmap_files = run_nmap(self.args, self.runner, tool_status, scan_targets, masscan_ports)
+        nmap_files = run_nmap(self.args, self.runner, tool_status, scan_targets, masscan_ports, masscan_rows)
         nmap_rows: List[dict] = []
         for path in nmap_files:
             nmap_rows.extend(parse_nmap_xml(path))
@@ -146,4 +146,3 @@ class Orchestrator:
             "risks": risks,
             "commands": [r.__dict__ for r in self.runner.results],
         }
-

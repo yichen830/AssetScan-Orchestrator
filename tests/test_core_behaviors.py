@@ -7,6 +7,8 @@ from core.orchestrator import _risk_host
 from core.risk_engine import RiskEngine
 from core.runner import CommandRunner
 from core.target_parser import parse_targets
+from modules.dirscan_runner import run_dirscan
+from modules.nmap_runner import run_nmap
 from modules.nuclei_runner import run_nuclei
 from parsers.nuclei_parser import parse_nuclei
 from report.text_report import write_text_report
@@ -29,6 +31,14 @@ class CoreBehaviorTests(unittest.TestCase):
             self.assertIn("http://192.168.1.10:8080", result["web"])
             self.assertIn("intranet.local", result["domains"])
             self.assertTrue((out / "targets_all.txt").exists())
+
+    def test_parse_targets_writes_unknown_targets_for_audit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            result = parse_targets(target="not a valid target", file_path=None, output_dir=out)
+
+            self.assertEqual(result["unknown"], ["not a valid target"])
+            self.assertEqual((out / "targets_unknown.txt").read_text(encoding="utf-8").strip(), "not a valid target")
 
     def test_risk_engine_flags_exposed_redis(self):
         asset = {
@@ -136,6 +146,60 @@ class CoreBehaviorTests(unittest.TestCase):
             self.assertIn("-jsonl", command)
             self.assertIn("-o", command)
             self.assertIn("nuclei.jsonl", command)
+
+    def test_nuclei_runner_excludes_additional_high_impact_tags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            web_targets = base / "web_targets.txt"
+            web_targets.write_text("https://example.test\n", encoding="utf-8")
+            runner = CommandRunner(base / "output", base / "logs", timeout=5, dry_run=True, verbose=False)
+            args = Namespace(enable_nuclei=True, mode="normal", nuclei_templates="", exclude_dangerous=True)
+
+            run_nuclei(args, runner, {"nuclei": {"installed": True, "path": "/usr/bin/nuclei"}}, web_targets)
+
+            command = runner.results[-1].command
+            self.assertIn("dos,intrusive,destructive,bruteforce,brute,fuzz,dast,oast", command)
+
+    def test_dirscan_respects_max_target_limit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            wordlist = base / "dirs.txt"
+            wordlist.write_text("admin\n", encoding="utf-8")
+            runner = CommandRunner(base / "output", base / "logs", timeout=5, dry_run=True, verbose=False)
+            args = Namespace(enable_dirscan=True, dir_wordlist=str(wordlist), threads=50, max_dirscan_targets=2)
+
+            outputs = run_dirscan(
+                args,
+                runner,
+                {"feroxbuster": {"installed": True, "path": "/usr/bin/feroxbuster"}},
+                ["https://one.test", "https://two.test", "https://three.test"],
+            )
+
+            self.assertEqual(len(outputs), 2)
+            self.assertEqual(len(runner.results), 2)
+            self.assertNotIn("three.test", "\n".join(r.command for r in runner.results))
+
+    def test_aggressive_nmap_service_scan_uses_host_specific_masscan_ports(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            runner = CommandRunner(base / "output", base / "logs", timeout=5, dry_run=True, verbose=False)
+            args = Namespace(mode="aggressive", service_deep=False, rate=5000, ports=None, full_port=False, top_ports=1000)
+
+            run_nmap(
+                args,
+                runner,
+                {"nmap": {"installed": True, "path": "/usr/bin/nmap"}},
+                ["192.168.1.10", "192.168.1.20"],
+                masscan_rows=[
+                    {"host": "192.168.1.10", "port": 80, "protocol": "tcp"},
+                    {"host": "192.168.1.20", "port": 443, "protocol": "tcp"},
+                ],
+            )
+
+            commands = [r.command for r in runner.results if r.module.startswith("nmap_service")]
+            self.assertEqual(len(commands), 2)
+            self.assertTrue(any("-p 80" in c and "192.168.1.10" in c and "192.168.1.20" not in c for c in commands))
+            self.assertTrue(any("-p 443" in c and "192.168.1.20" in c and "192.168.1.10" not in c for c in commands))
 
 
 if __name__ == "__main__":
