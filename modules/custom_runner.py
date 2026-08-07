@@ -5,14 +5,51 @@ from typing import Dict, List
 from core.runner import CommandRunner
 
 
+def _parse_scalar(value: str):
+    raw = value.strip()
+    if raw in {"true", "True"}:
+        return True
+    if raw in {"false", "False"}:
+        return False
+    if (raw.startswith('"') and raw.endswith('"')) or (raw.startswith("'") and raw.endswith("'")):
+        return raw[1:-1]
+    return raw
+
+
+def _load_simple_yaml_fallback(text: str) -> Dict[str, dict]:
+    tools: Dict[str, dict] = {}
+    in_custom_tools = False
+    current_name = ""
+    for line in text.splitlines():
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        stripped = line.strip()
+        if indent == 0:
+            in_custom_tools = stripped == "custom_tools:"
+            current_name = ""
+            continue
+        if not in_custom_tools:
+            continue
+        if indent == 2 and stripped.endswith(":"):
+            current_name = stripped[:-1].strip()
+            tools[current_name] = {}
+            continue
+        if indent >= 4 and current_name and ":" in stripped:
+            key, value = stripped.split(":", 1)
+            tools[current_name][key.strip()] = _parse_scalar(value)
+    return tools
+
+
 def _load_simple_tools(path: Path) -> Dict[str, dict]:
     if not path.exists():
         return {}
+    text = path.read_text(encoding="utf-8", errors="ignore")
     try:
         import yaml
-        data = yaml.safe_load(path.read_text(encoding="utf-8", errors="ignore")) or {}
+        data = yaml.safe_load(text) or {}
     except Exception:
-        return {}
+        data = {"custom_tools": _load_simple_yaml_fallback(text)}
     raw_tools = data.get("custom_tools", {}) if isinstance(data, dict) else {}
     if not isinstance(raw_tools, dict):
         return {}
