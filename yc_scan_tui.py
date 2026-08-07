@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
 import argparse
-import curses
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
+
+try:
+    import curses
+except ImportError:  # pragma: no cover - exercised on Windows without curses
+    curses = None
 
 from core.orchestrator import Orchestrator
 from main import build_parser
@@ -233,6 +237,9 @@ class YcScanApp:
 
 
 def _run_curses() -> int:
+    if curses is None:
+        error("当前 Python 环境不支持 curses；请在 Kali/Linux 终端运行 yc-scan，或直接使用 assetscan CLI。")
+        return 2
     return curses.wrapper(lambda stdscr: YcScanApp(stdscr).run())
 
 

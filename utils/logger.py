@@ -24,6 +24,7 @@ def setup_logger(log_dir: Path) -> logging.Logger:
     ensure_dir(log_dir)
     logger = logging.getLogger("assetscan")
     logger.setLevel(logging.INFO)
+    logger.propagate = False
     for h in logger.handlers[:]:
         h.close()
         logger.removeHandler(h)
@@ -31,4 +32,3 @@ def setup_logger(log_dir: Path) -> logging.Logger:
     handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(message)s"))
     logger.addHandler(handler)
     return logger
-

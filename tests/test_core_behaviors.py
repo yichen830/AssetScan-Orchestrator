@@ -1,4 +1,5 @@
 import tempfile
+import sys
 import unittest
 from argparse import Namespace
 from pathlib import Path
@@ -87,7 +88,7 @@ class CoreBehaviorTests(unittest.TestCase):
                 dry_run=True,
                 verbose=False,
             )
-            result = runner.run("unit", ["python3", "-c", "raise SystemExit(7)"])
+            result = runner.run("unit", [sys.executable, "-c", "raise SystemExit(7)"])
 
             self.assertEqual(result.returncode, 0)
             audit = (base / "output" / "commands_audit.txt").read_text(encoding="utf-8")
@@ -105,7 +106,7 @@ class CoreBehaviorTests(unittest.TestCase):
                 verbose=False,
             )
 
-            result = runner.run("unit", ["python3", "-c", "import sys; print('hello'); print('warn', file=sys.stderr)"])
+            result = runner.run("unit", [sys.executable, "-c", "import sys; print('hello'); print('warn', file=sys.stderr)"])
 
             self.assertEqual(result.returncode, 0)
             self.assertTrue(Path(result.stdout_file).exists())
@@ -119,7 +120,7 @@ class CoreBehaviorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             runner = CommandRunner(base / "output", base / "logs", timeout=5, dry_run=False, verbose=False)
-            result = runner.run("unit", ["python3", "-c", "print('x' * 2000)"])
+            result = runner.run("unit", [sys.executable, "-c", "print('x' * 2000)"])
 
             record = result.to_record(max_output_chars=50)
 

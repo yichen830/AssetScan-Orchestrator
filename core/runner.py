@@ -57,6 +57,11 @@ class CommandRunner:
         self.command_output_dir = ensure_dir(self.output_dir / "command_outputs")
         self.results: List[CommandResult] = []
 
+    def _release_logger_handlers(self) -> None:
+        for handler in self.logger.handlers:
+            handler.flush()
+            handler.close()
+
     def _format_command(self, cmd: List[str]) -> str:
         return " ".join(shlex.quote(str(part)) for part in cmd)
 
@@ -92,6 +97,7 @@ class CommandRunner:
             result = CommandResult(module, command, 0, "", "", "", "", start, now_str(), time.monotonic() - start_mono, True)
             self.results.append(result)
             self._write_audit(result)
+            self._release_logger_handlers()
             return result
         stdout_path, stderr_path = self._output_paths(module, start_mono)
         try:
@@ -138,4 +144,5 @@ class CommandRunner:
             self.logger.info("stderr摘要: %s", sanitize(result.stderr[:1000]))
         self.results.append(result)
         self._write_audit(result)
+        self._release_logger_handlers()
         return result
