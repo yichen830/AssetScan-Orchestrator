@@ -58,9 +58,14 @@ class CommandRunner:
         self.results: List[CommandResult] = []
 
     def _release_logger_handlers(self) -> None:
-        for handler in self.logger.handlers:
+        for handler in self.logger.handlers[:]:
             handler.flush()
             handler.close()
+            self.logger.removeHandler(handler)
+
+    def _ensure_logger_handlers(self) -> None:
+        if not self.logger.handlers:
+            self.logger = setup_logger(self.log_dir)
 
     def _format_command(self, cmd: List[str]) -> str:
         return " ".join(shlex.quote(str(part)) for part in cmd)
@@ -87,6 +92,7 @@ class CommandRunner:
         return self.command_output_dir / f"{stamp}_{safe_module}.stdout", self.command_output_dir / f"{stamp}_{safe_module}.stderr"
 
     def run(self, module: str, cmd: List[str], timeout: Optional[int] = None) -> CommandResult:
+        self._ensure_logger_handlers()
         command = self._format_command(cmd)
         start = now_str()
         start_mono = time.monotonic()
