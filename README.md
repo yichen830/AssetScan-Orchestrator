@@ -68,6 +68,29 @@ python -m pip install -e .
 assetscan --help
 ```
 
+启动中英双语终端界面 / Start the bilingual terminal UI:
+
+```bash
+yc-scan
+# 或 / or
+ycscan
+```
+
+如果没有安装 CLI，也可以在项目目录直接运行 / Without installation, run it from the repository root:
+
+```bash
+python3 yc_scan_tui.py
+```
+
+终端界面按键 / Terminal UI controls:
+
+- `↑` / `↓` 或 `j` / `k`：移动字段 / move between fields
+- `Enter` 或 `Space`：编辑或切换 / edit or toggle
+- `s`：启动扫描 / start scan
+- `q` 或 `Esc`：退出 / quit
+
+详细说明见 `docs/YC_SCAN_GUI.md`。
+
 Python 核心逻辑只依赖标准库。扫描能力取决于 Kali 本机已安装工具。
 
 ## 依赖工具说明
@@ -193,8 +216,12 @@ assetscan -t 192.168.1.0/24 --mode aggressive --yes --resume --force-module nmap
 ## GitHub 发布前检查
 
 ```bash
-python3 -m unittest discover -s tests
+python3 -m unittest discover -s tests -v
+python3 main.py --help
+python3 yc_scan_tui.py --help
 assetscan --help
+yc-scan --help
+ycscan --version
 assetscan -t 192.168.1.10 --mode safe --dry-run -o /tmp/assetscan-smoke --reset-state
 ```
 
