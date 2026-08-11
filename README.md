@@ -213,19 +213,7 @@ assetscan -t 192.168.1.0/24 --mode aggressive --yes --resume --force-module nmap
 - `output/commands_audit.txt`：命令审计
 - `output/command_outputs/`：每条外部命令的 stdout/stderr 原始输出
 
-## GitHub 发布前检查
 
-```bash
-python3 -m unittest discover -s tests -v
-python3 main.py --help
-python3 yc_scan_tui.py --help
-assetscan --help
-yc-scan --help
-ycscan --version
-assetscan -t 192.168.1.10 --mode safe --dry-run -o /tmp/assetscan-smoke --reset-state
-```
-
-仓库已包含 GitHub Actions CI，会在 Python 3.10、3.11、3.12、3.13 上执行单元测试、CLI 帮助命令和 dry-run 冒烟。提交前不要包含 `output/`、`logs/`、虚拟环境、构建产物或真实目标数据。
 
 ## 常见问题
 
