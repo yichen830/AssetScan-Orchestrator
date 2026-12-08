@@ -243,6 +243,15 @@ def _run_curses() -> int:
     return curses.wrapper(lambda stdscr: YcScanApp(stdscr).run())
 
 
+def _version() -> str:
+    try:
+        from importlib.metadata import version
+
+        return version("assetscan-orchestrator")
+    except Exception:
+        return "0.2.0"
+
+
 def build_tui_parser() -> argparse.ArgumentParser:
     return argparse.ArgumentParser(
         prog="yc-scan",
@@ -252,7 +261,7 @@ def build_tui_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_tui_parser()
-    parser.add_argument("--version", action="version", version="yc scan 0.1")
+    parser.add_argument("--version", action="version", version=f"yc scan {_version()}")
     parser.parse_args(argv)
     return _run_curses()
 

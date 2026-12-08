@@ -1,5 +1,9 @@
 # AssetScan-Orchestrator 离线资产自动扫描编排平台
 
+[![CI](https://github.com/yichen830/AssetScan-Orchestrator/actions/workflows/ci.yml/badge.svg)](https://github.com/yichen830/AssetScan-Orchestrator/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](pyproject.toml)
+
 AssetScan-Orchestrator 是一个面向授权内网安全评估、渗透测试前期信息收集、资产摸排和安全巡检的离线 CLI 工具。项目不实现攻击代码，不连接外部 API，不上传数据，不自动下载模板或字典，只编排 Kali 本机已安装的安全工具并统一解析、聚合和报告。
 
 ## 功能特性
@@ -44,12 +48,22 @@ AssetScan-Orchestrator/
 └── wordlists/
 ```
 
+## 环境要求
+
+- Python 3.10 及以上版本。
+- 核心 Python 逻辑只依赖标准库；读取 `config/*.yaml` 时如已安装 PyYAML 会自动使用，否则回退到内置默认值。
+- 扫描能力取决于 Kali 本机已安装工具。
+
 ## 安装方法
+
+使用虚拟环境开发：
 
 ```bash
 cd AssetScan-Orchestrator
-python3 -m unittest discover -s tests
-python3 main.py -t 192.168.1.10 --mode safe --dry-run
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e .
+assetscan --help
 ```
 
 安装为本机 CLI：
@@ -59,13 +73,12 @@ pipx install -e .
 assetscan -t 192.168.1.10 --mode safe --dry-run
 ```
 
-如果使用虚拟环境开发：
+不安装，直接在项目目录运行：
 
 ```bash
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -e .
-assetscan --help
+cd AssetScan-Orchestrator
+python3 -m unittest discover -s tests
+python3 main.py -t 192.168.1.10 --mode safe --dry-run
 ```
 
 启动中英双语终端界面 / Start the bilingual terminal UI:
@@ -90,8 +103,6 @@ python3 yc_scan_tui.py
 - `q` 或 `Esc`：退出 / quit
 
 详细说明见 `docs/YC_SCAN_GUI.md`。
-
-Python 核心逻辑只依赖标准库。扫描能力取决于 Kali 本机已安装工具。
 
 ## 依赖工具说明
 
@@ -191,9 +202,13 @@ assetscan -t 192.168.1.0/24 --mode aggressive --yes --resume --force-module nmap
 
 必须显式添加 `--enable-dirscan`。默认使用 `wordlists/small_dirs.txt`，线程不超过 10，最多处理前 25 个 Web 目标，不递归爆扫，不做 fuzz 和参数爆破。目录扫描可能产生较多请求，应在授权窗口内使用，可用 `--max-dirscan-targets` 调整上限。
 
+`--dir-wordlist` 指定的相对路径会依次在当前工作目录和包内资源目录中查找，安装后可在任意目录运行。
+
 ## 自定义工具配置
 
 编辑 `config/tools.yaml`，将需要执行的工具设置为 `enabled: true`。支持变量 `{targets_file}`、`{web_targets_file}`、`{output_dir}`、`{log_dir}`。
+
+`config/settings.yaml` 中的 `scan`、`safety`、`web` 三段分别控制 CLI 默认值（模式、超时、线程、速率）、安全阈值（哪些模式需要 `--yes`、免确认的最大 rate）和 Web 端口列表，修改后无需改代码。
 
 ## dry-run 审计模式
 
@@ -213,8 +228,6 @@ assetscan -t 192.168.1.0/24 --mode aggressive --yes --resume --force-module nmap
 - `output/commands_audit.txt`：命令审计
 - `output/command_outputs/`：每条外部命令的 stdout/stderr 原始输出
 
-
-
 ## 常见问题
 
 Q: 工具未安装会失败吗？
@@ -231,6 +244,10 @@ A: 项目定位是授权内网评估，示例和建议均使用内网地址。�
 AssetScan-Orchestrator 离线资产自动扫描编排平台
 
 基于 Python 开发了一套适用于企业内网安全巡检和渗透测试前期信息收集的自动化扫描编排平台。平台支持批量导入 IP、CIDR、URL 和域名资产，自动检测本机 nmap、masscan、httpx、whatweb、nuclei、fscan 等安全工具安装状态，并根据 safe、normal、deep、aggressive 四种模式自动调度扫描任务。项目实现了存活探测、端口发现、服务识别、Web 指纹识别、本地模板检测、风险规则匹配、资产画像聚合、HTML/JSON/TXT 报告生成和命令审计功能，可用于企业内网资产摸排、安全巡检和基线核查辅助。
+
+## 许可证
+
+本项目采用 [MIT License](LICENSE)。许可证仅约束代码本身的使用与分发，不构成对任何目标资产进行扫描的授权；使用前请确认已获得目标资产所有者的明确书面授权。
 
 ## 合法授权声明
 
