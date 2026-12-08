@@ -3,14 +3,15 @@ from typing import Dict, List
 
 from core.runner import CommandRunner
 from utils.file_utils import safe_name
+from utils.paths import DEFAULT_WORDLIST, resolve_wordlist
 
 
 def run_dirscan(args, runner: CommandRunner, tool_status: Dict[str, dict], urls: List[str]) -> List[Path]:
     if not args.enable_dirscan or not urls:
         return []
-    wordlist = Path(args.dir_wordlist or "wordlists/small_dirs.txt")
-    if not wordlist.exists():
-        runner.logger.warning("跳过目录扫描：字典不存在 %s", wordlist)
+    wordlist = resolve_wordlist(args.dir_wordlist)
+    if wordlist is None:
+        runner.logger.warning("跳过目录扫描：字典不存在 %s", args.dir_wordlist or DEFAULT_WORDLIST)
         return []
     outputs: List[Path] = []
     threads = str(min(args.threads, 10))
