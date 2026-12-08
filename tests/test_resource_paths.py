@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from utils.paths import CONFIG_DIR, WORDLIST_DIR, resolve_wordlist, resource_path
+from utils.paths import CONFIG_DIR, PACKAGE_ROOT, WORDLIST_DIR, resolve_wordlist, resource_path
 from utils.settings import load_settings, setting_int
 
 
@@ -25,7 +25,16 @@ class ResourcePathTests(unittest.TestCase):
                 resolved = resolve_wordlist("wordlists/small_dirs.txt")
             finally:
                 os.chdir(previous)
-        self.assertEqual(resolved, WORDLIST_DIR / "small_dirs.txt")
+        self.assertEqual(resolved.resolve(), (WORDLIST_DIR / "small_dirs.txt").resolve())
+
+    def test_default_wordlist_resolves_from_repository_root(self):
+        previous = Path.cwd()
+        try:
+            os.chdir(PACKAGE_ROOT)
+            resolved = resolve_wordlist("wordlists/small_dirs.txt")
+        finally:
+            os.chdir(previous)
+        self.assertEqual(resolved.resolve(), (WORDLIST_DIR / "small_dirs.txt").resolve())
 
     def test_explicit_absolute_wordlist_wins(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -34,7 +43,7 @@ class ResourcePathTests(unittest.TestCase):
             self.assertEqual(resolve_wordlist(str(custom)), custom)
 
     def test_empty_value_falls_back_to_bundled_default(self):
-        self.assertEqual(resolve_wordlist(None), WORDLIST_DIR / "small_dirs.txt")
+        self.assertEqual(resolve_wordlist(None).resolve(), (WORDLIST_DIR / "small_dirs.txt").resolve())
 
     def test_missing_wordlist_returns_none(self):
         self.assertIsNone(resolve_wordlist("does-not-exist.txt"))
